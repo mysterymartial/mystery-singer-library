@@ -1,0 +1,112 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: signer
+  namespace: signer
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: signer
+  template:
+    metadata:
+      labels:
+        app: signer
+    spec:
+      containers:
+      - name: signer
+        image: signer:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+        env:
+        - name: PORT
+          valueFrom:
+            configMapKeyRef:
+              name: signer-config
+              key: PORT
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: signer-config
+              key: LOG_LEVEL
+        - name: KEYSTORE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: signer-secrets
+              key: KEYSTORE_PASSWORD
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: signer-secrets
+              key: JWT_SECRET
+        - name: SUI_RPC_URL
+          valueFrom:
+            secretKeyRef:
+              name: signer-secrets
+              key: SUI_RPC_URL
+        - name: WALRUS_RPC_URL
+          valueFrom:
+            secretKeyRef:
+              name: signer-secrets
+              key: WALRUS_RPC_URL
+        - name: SEAL_RPC_URL
+          valueFrom:
+            secretKeyRef:
+              name: signer-secrets
+              key: SEAL_RPC_URL
+        - name: OG_RPC_URL
+          valueFrom:
+            secretKeyRef:
+              name: signer-secrets
+              key: OG_RPC_URL
+        - name: OG_STORAGE_URL
+          valueFrom:
+            secretKeyRef:
+              name: signer-secrets
+              key: OG_STORAGE_URL
+        - name: XDC_RPC_URL
+          valueFrom:
+            secretKeyRef:
+              name: signer-secrets
+              key: XDC_RPC_URL
+        volumeMounts:
+        - name: keystore
+          mountPath: /var/lib/signer/keystore
+        - name: logs
+          mountPath: /var/log/signer
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+      volumes:
+      - name: keystore
+        persistentVolumeClaim:
+          claimName: signer-keystore
+      - name: logs
+        emptyDir: {}
+
+
+
+
+
+
+
+

@@ -1,0 +1,96 @@
+version: '3.8'
+
+services:
+  signer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sui-walrus-seal-0g-signer
+    ports:
+      - "8080:8080"
+      - "9090:9090"
+    environment:
+      - PORT=8080
+      - LOG_LEVEL=info
+      - SUI_RPC_URL=https://fullnode.mainnet.sui.io:443
+      - WALRUS_RPC_URL=https://walrus.sui.io
+      - SEAL_RPC_URL=https://seal.sui.io
+      - OG_RPC_URL=https://rpc.0g.ai
+      - OG_STORAGE_URL=https://storage.0g.ai
+      - PROMETHEUS_ENABLED=true
+      - PROMETHEUS_PORT=9090
+    volumes:
+      - ./keystore:/var/lib/signer/keystore
+      - ./logs:/var/log/signer
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: signer-prometheus
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+    restart: unless-stopped
+    depends_on:
+      - alertmanager
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: signer-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/dashboard.json:/etc/grafana/provisioning/dashboards/dashboard.json
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:latest
+    container_name: signer-alertmanager
+    ports:
+      - "9093:9093"
+    env_file:
+      - .env
+    environment:
+      - ALERT_EMAIL=${ALERT_EMAIL}
+      - ALERT_EMAIL_PASSWORD=${ALERT_EMAIL_PASSWORD}
+      - ALERT_SMTP_HOST=${ALERT_SMTP_HOST}
+      - ALERT_SMTP_PORT=${ALERT_SMTP_PORT}
+      - ALERT_APP_NAME=${ALERT_APP_NAME}
+    volumes:
+      - ./prometheus/alertmanager.yml:/etc/alertmanager/alertmanager.yml
+      - ./prometheus/docker-entrypoint.sh:/docker-entrypoint.sh
+      - alertmanager-data:/alertmanager
+    entrypoint: ["/bin/sh", "/docker-entrypoint.sh"]
+    command:
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+      - '--storage.path=/alertmanager'
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  grafana-data:
+  alertmanager-data:
+
+
+
+
+
+
+
+

@@ -1,0 +1,161 @@
+# Environment variables (SECRET - DO NOT COMMIT!)
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
+.env.test
+
+# Keystore (contains sensitive keys - SECRET!)
+keystore/
+*.key
+*.pem
+*.p12
+*.pfx
+keys.json
+*.keystore
+
+# Logs
+logs/
+*.log
+*.log.*
+log/
+
+# Build artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.o
+*.a
+*.obj
+
+# MCU Firmware
+firmware.hex
+firmware.uf2
+firmware.bin
+firmware.elf
+*.hex
+*.uf2
+*.bin
+*.elf
+
+# Go build artifacts
+/bin/
+/dist/
+/build/
+signer
+signer.exe
+signer-mcu
+*.test
+coverage.out
+coverage.html
+
+# C/C++ build artifacts
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.obj
+*.exe
+*.out
+ed25519.o
+ed25519.a
+
+# IDE and Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+*.sublime-project
+*.sublime-workspace
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+
+# Prometheus data (local)
+prometheus-data/
+alertmanager-data/
+prometheus/
+
+# Grafana data (local)
+grafana-data/
+grafana/
+
+# Docker volumes
+docker-data/
+volumes/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+*.bak
+*.backup
+*.old
+
+# Test coverage
+coverage/
+*.coverprofile
+*.cover
+
+# Dependency directories (if using vendor)
+vendor/
+
+# Go workspace file
+go.work
+go.work.sum
+
+# Kubernetes secrets (if generated locally)
+k8s/secrets.yaml.local
+k8s/*-secret.yaml
+k8s/*-secrets.yaml
+
+# Certificate files
+*.crt
+*.cert
+*.cer
+*.csr
+*.der
+
+# Private keys (additional patterns)
+*.priv
+*.private
+*_private
+*_key
+*_secret
+
+# Configuration files with secrets
+*secret*.yaml
+*secret*.yml
+*secret*.json
+config.local.*
+settings.local.*
+
+# Database files (if any)
+*.db
+*.sqlite
+*.sqlite3
+
+# Backup files
+*.backup
+*.bak
+*.old
+*~
+

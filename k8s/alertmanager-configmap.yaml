@@ -1,0 +1,131 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: signer
+data:
+  alertmanager.yml: |
+    global:
+      # SMTP configuration for email alerts (from environment variables)
+      smtp_smarthost: '${ALERT_SMTP_HOST}:${ALERT_SMTP_PORT}'
+      smtp_from: '${ALERT_EMAIL}'
+      smtp_auth_username: '${ALERT_EMAIL}'
+      smtp_auth_password: '${ALERT_EMAIL_PASSWORD}'
+      smtp_require_tls: true
+
+    # Email template
+    templates:
+      - '/etc/alertmanager/templates/*.tmpl'
+
+    # Route configuration
+    route:
+      receiver: 'default-receiver'
+      group_by: ['alertname', 'cluster', 'service']
+      group_wait: 10s
+      group_interval: 10s
+      repeat_interval: 12h
+      routes:
+        # Critical alerts go to email immediately
+        - match:
+            severity: critical
+          receiver: 'email-critical'
+          continue: true
+        
+        # Warning alerts go to email with grouping
+        - match:
+            severity: warning
+          receiver: 'email-warning'
+          group_wait: 30s
+          group_interval: 5m
+          repeat_interval: 6h
+
+    # Receivers configuration
+    receivers:
+      - name: 'default-receiver'
+        email_configs:
+          - to: '${ALERT_EMAIL}'
+            from: '${ALERT_EMAIL}'
+            smarthost: '${ALERT_SMTP_HOST}:${ALERT_SMTP_PORT}'
+            auth_username: '${ALERT_EMAIL}'
+            auth_password: '${ALERT_EMAIL_PASSWORD}'
+            require_tls: true
+            headers:
+              Subject: '[${ALERT_APP_NAME}] Signer Service Alert'
+            html: |
+              <h2>Alert: {{ .GroupLabels.alertname }}</h2>
+              <p><strong>Severity:</strong> {{ .CommonLabels.severity }}</p>
+              <p><strong>Service:</strong> {{ .CommonLabels.service }}</p>
+              <h3>Alerts:</h3>
+              <ul>
+              {{ range .Alerts }}
+                <li>
+                  <strong>{{ .Annotations.summary }}</strong><br/>
+                  {{ .Annotations.description }}<br/>
+                  <small>Started: {{ .StartsAt }}</small>
+                </li>
+              {{ end }}
+              </ul>
+
+      - name: 'email-critical'
+        email_configs:
+          - to: '${ALERT_EMAIL}'
+            from: '${ALERT_EMAIL}'
+            smarthost: '${ALERT_SMTP_HOST}:${ALERT_SMTP_PORT}'
+            auth_username: '${ALERT_EMAIL}'
+            auth_password: '${ALERT_EMAIL_PASSWORD}'
+            require_tls: true
+            headers:
+              Subject: '🚨 CRITICAL: [${ALERT_APP_NAME}] Signer Service Alert - {{ .GroupLabels.alertname }}'
+            html: |
+              <h2 style="color: red;">🚨 CRITICAL ALERT</h2>
+              <h3>Alert: {{ .GroupLabels.alertname }}</h3>
+              <p><strong>Severity:</strong> <span style="color: red;">{{ .CommonLabels.severity }}</span></p>
+              <p><strong>Service:</strong> {{ .CommonLabels.service }}</p>
+              <h3>Alerts:</h3>
+              <ul>
+              {{ range .Alerts }}
+                <li>
+                  <strong>{{ .Annotations.summary }}</strong><br/>
+                  {{ .Annotations.description }}<br/>
+                  <small>Started: {{ .StartsAt }}</small>
+                </li>
+              {{ end }}
+              </ul>
+              <p><em>This is a critical alert requiring immediate attention.</em></p>
+
+      - name: 'email-warning'
+        email_configs:
+          - to: '${ALERT_EMAIL}'
+            from: '${ALERT_EMAIL}'
+            smarthost: '${ALERT_SMTP_HOST}:${ALERT_SMTP_PORT}'
+            auth_username: '${ALERT_EMAIL}'
+            auth_password: '${ALERT_EMAIL_PASSWORD}'
+            require_tls: true
+            headers:
+              Subject: '⚠️ WARNING: [${ALERT_APP_NAME}] Signer Service Alert - {{ .GroupLabels.alertname }}'
+            html: |
+              <h2 style="color: orange;">⚠️ WARNING ALERT</h2>
+              <h3>Alert: {{ .GroupLabels.alertname }}</h3>
+              <p><strong>Severity:</strong> <span style="color: orange;">{{ .CommonLabels.severity }}</span></p>
+              <p><strong>Service:</strong> {{ .CommonLabels.service }}</p>
+              <h3>Alerts:</h3>
+              <ul>
+              {{ range .Alerts }}
+                <li>
+                  <strong>{{ .Annotations.summary }}</strong><br/>
+                  {{ .Annotations.description }}<br/>
+                  <small>Started: {{ .StartsAt }}</small>
+                </li>
+              {{ end }}
+              </ul>
+
+    # Inhibition rules (suppress less severe alerts when more severe ones are firing)
+    inhibit_rules:
+      - source_match:
+          severity: 'critical'
+        target_match:
+          severity: 'warning'
+        equal: ['alertname', 'cluster', 'service']
+
+
+

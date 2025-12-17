@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sui + Walrus + Seal + 0G Signer</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .section {
+            margin: 20px 0;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            cursor: pointer;
+        }
+        input, textarea {
+            width: 100%;
+            padding: 8px;
+            margin: 5px 0;
+        }
+        .result {
+            margin-top: 10px;
+            padding: 10px;
+            background: #f5f5f5;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Sui + Walrus + Seal + 0G Signer</h1>
+
+    <div class="section">
+        <h2>Sui Transaction Signing</h2>
+        <input type="text" id="sui-key-id" placeholder="Key ID" value="key-1">
+        <textarea id="sui-tx" placeholder='{"kind":"transfer","sender":"0x...","recipient":"0x...","amount":"1000000000"}'></textarea>
+        <button onclick="signSui()">Sign Sui Transaction</button>
+        <div id="sui-result" class="result"></div>
+    </div>
+
+    <div class="section">
+        <h2>Walrus Storage</h2>
+        <input type="text" id="walrus-key-id" placeholder="Key ID" value="key-1">
+        <textarea id="walrus-data" placeholder="Data to store (base64)"></textarea>
+        <button onclick="storeWalrus()">Store on Walrus</button>
+        <div id="walrus-result" class="result"></div>
+    </div>
+
+    <div class="section">
+        <h2>0G Transaction Signing</h2>
+        <input type="text" id="0g-key-id" placeholder="Key ID" value="key-1">
+        <textarea id="0g-tx" placeholder='{"to":"0x...","value":"1000000000000000000","nonce":1}'></textarea>
+        <button onclick="sign0G()">Sign 0G Transaction</button>
+        <div id="0g-result" class="result"></div>
+    </div>
+
+    <div class="section">
+        <h2>0G DA Storage</h2>
+        <input type="text" id="0g-store-key-id" placeholder="Key ID" value="key-1">
+        <textarea id="0g-blob" placeholder="Blob to store (base64)"></textarea>
+        <textarea id="0g-metadata" placeholder='{"model":"gpt-4","prompt":"Generate image"}'></textarea>
+        <button onclick="store0G()">Store on 0G DA</button>
+        <div id="0g-store-result" class="result"></div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:8080';
+        const TOKEN = ''; // Add your JWT token here
+
+        async function signSui() {
+            const keyId = document.getElementById('sui-key-id').value;
+            const tx = JSON.parse(document.getElementById('sui-tx').value);
+            
+            const response = await fetch(`${API_URL}/api/v1/sui/sign`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${TOKEN}`
+                },
+                body: JSON.stringify({ transaction: tx, key_id: keyId })
+            });
+            
+            const result = await response.json();
+            document.getElementById('sui-result').textContent = JSON.stringify(result, null, 2);
+        }
+
+        async function storeWalrus() {
+            const keyId = document.getElementById('walrus-key-id').value;
+            const data = document.getElementById('walrus-data').value;
+            
+            const response = await fetch(`${API_URL}/api/v1/walrus/store`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${TOKEN}`
+                },
+                body: JSON.stringify({ data: data, content_type: 'text/plain', key_id: keyId })
+            });
+            
+            const result = await response.json();
+            document.getElementById('walrus-result').textContent = JSON.stringify(result, null, 2);
+        }
+
+        async function sign0G() {
+            const keyId = document.getElementById('0g-key-id').value;
+            const tx = JSON.parse(document.getElementById('0g-tx').value);
+            
+            const response = await fetch(`${API_URL}/api/v1/0g/sign`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${TOKEN}`
+                },
+                body: JSON.stringify({ transaction: tx, key_id: keyId })
+            });
+            
+            const result = await response.json();
+            document.getElementById('0g-result').textContent = JSON.stringify(result, null, 2);
+        }
+
+        async function store0G() {
+            const keyId = document.getElementById('0g-store-key-id').value;
+            const blob = document.getElementById('0g-blob').value;
+            const metadata = JSON.parse(document.getElementById('0g-metadata').value);
+            
+            const response = await fetch(`${API_URL}/api/v1/0g/store`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${TOKEN}`
+                },
+                body: JSON.stringify({ blob: blob, ai_metadata: metadata, key_id: keyId })
+            });
+            
+            const result = await response.json();
+            document.getElementById('0g-store-result').textContent = JSON.stringify(result, null, 2);
+        }
+    </script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+

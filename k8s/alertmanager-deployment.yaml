@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+  namespace: signer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: alertmanager
+  template:
+    metadata:
+      labels:
+        app: alertmanager
+    spec:
+      containers:
+      - name: alertmanager
+        image: prom/alertmanager:latest
+        ports:
+        - containerPort: 9093
+          name: http
+        env:
+        - name: ALERT_EMAIL
+          valueFrom:
+            secretKeyRef:
+              name: alertmanager-secrets
+              key: ALERT_EMAIL
+        - name: ALERT_EMAIL_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: alertmanager-secrets
+              key: ALERT_EMAIL_PASSWORD
+        - name: ALERT_SMTP_HOST
+          valueFrom:
+            secretKeyRef:
+              name: alertmanager-secrets
+              key: ALERT_SMTP_HOST
+        - name: ALERT_SMTP_PORT
+          valueFrom:
+            secretKeyRef:
+              name: alertmanager-secrets
+              key: ALERT_SMTP_PORT
+        - name: ALERT_APP_NAME
+          valueFrom:
+            secretKeyRef:
+              name: alertmanager-secrets
+              key: ALERT_APP_NAME
+        volumeMounts:
+        - name: alertmanager-config
+          mountPath: /etc/alertmanager
+        command:
+          - '/bin/sh'
+          - '-c'
+          - |
+            # Substitute environment variables in alertmanager.yml
+            sed -i "s|\${ALERT_EMAIL}|${ALERT_EMAIL}|g" /etc/alertmanager/alertmanager.yml
+            sed -i "s|\${ALERT_EMAIL_PASSWORD}|${ALERT_EMAIL_PASSWORD}|g" /etc/alertmanager/alertmanager.yml
+            sed -i "s|\${ALERT_SMTP_HOST}|${ALERT_SMTP_HOST}|g" /etc/alertmanager/alertmanager.yml
+            sed -i "s|\${ALERT_SMTP_PORT}|${ALERT_SMTP_PORT}|g" /etc/alertmanager/alertmanager.yml
+            sed -i "s|\${ALERT_APP_NAME}|${ALERT_APP_NAME}|g" /etc/alertmanager/alertmanager.yml
+            # Start Alertmanager
+            /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+      volumes:
+      - name: alertmanager-config
+        configMap:
+          name: alertmanager-config
+
+
+

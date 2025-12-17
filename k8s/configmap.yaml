@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: signer-config
+  namespace: signer
+data:
+  PORT: "8080"
+  LOG_LEVEL: "info"
+  SUI_RPC_URL: "https://fullnode.mainnet.sui.io:443"
+  WALRUS_RPC_URL: "https://walrus.sui.io"
+  SEAL_RPC_URL: "https://seal.sui.io"
+  OG_RPC_URL: "https://rpc.0g.ai"
+  OG_STORAGE_URL: "https://storage.0g.ai"
+  PROMETHEUS_ENABLED: "true"
+  PROMETHEUS_PORT: "9090"
+
+
+
+
+
+
+
+
+
+

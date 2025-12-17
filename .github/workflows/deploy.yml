@@ -1,0 +1,81 @@
+name: Deploy to Kubernetes
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Set up kubectl
+      uses: azure/setup-kubectl@v3
+      with:
+        version: 'latest'
+    
+    - name: Configure kubectl
+      run: |
+        echo "${{ secrets.KUBECONFIG }}" | base64 -d > $HOME/.kube/config
+        chmod 600 $HOME/.kube/config
+    
+    - name: Create Kubernetes Namespace
+      run: |
+        kubectl create namespace signer --dry-run=client -o yaml | kubectl apply -f -
+    
+    - name: Create Signer Secrets
+      run: |
+        kubectl create secret generic signer-secrets \
+          --from-literal=ALERT_EMAIL="${{ secrets.ALERT_EMAIL }}" \
+          --from-literal=ALERT_EMAIL_PASSWORD="${{ secrets.ALERT_EMAIL_PASSWORD }}" \
+          --from-literal=ALERT_SMTP_HOST="${{ secrets.ALERT_SMTP_HOST }}" \
+          --from-literal=ALERT_SMTP_PORT="${{ secrets.ALERT_SMTP_PORT }}" \
+          --from-literal=ALERT_APP_NAME="${{ secrets.ALERT_APP_NAME }}" \
+          --from-literal=KEYSTORE_PASSWORD="${{ secrets.KEYSTORE_PASSWORD }}" \
+          --from-literal=JWT_SECRET="${{ secrets.JWT_SECRET }}" \
+          --from-literal=SUI_RPC_URL="${{ secrets.SUI_RPC_URL }}" \
+          --from-literal=WALRUS_RPC_URL="${{ secrets.WALRUS_RPC_URL }}" \
+          --from-literal=SEAL_RPC_URL="${{ secrets.SEAL_RPC_URL }}" \
+          --from-literal=OG_RPC_URL="${{ secrets.OG_RPC_URL }}" \
+          --from-literal=OG_STORAGE_URL="${{ secrets.OG_STORAGE_URL }}" \
+          --from-literal=XDC_RPC_URL="${{ secrets.XDC_RPC_URL }}" \
+          --namespace=signer \
+          --dry-run=client -o yaml | kubectl apply -f -
+    
+    - name: Create Alertmanager Secrets
+      run: |
+        kubectl create secret generic alertmanager-secrets \
+          --from-literal=ALERT_EMAIL="${{ secrets.ALERT_EMAIL }}" \
+          --from-literal=ALERT_EMAIL_PASSWORD="${{ secrets.ALERT_EMAIL_PASSWORD }}" \
+          --from-literal=ALERT_SMTP_HOST="${{ secrets.ALERT_SMTP_HOST }}" \
+          --from-literal=ALERT_SMTP_PORT="${{ secrets.ALERT_SMTP_PORT }}" \
+          --from-literal=ALERT_APP_NAME="${{ secrets.ALERT_APP_NAME }}" \
+          --namespace=signer \
+          --dry-run=client -o yaml | kubectl apply -f -
+    
+    - name: Deploy Kubernetes Manifests
+      run: |
+        kubectl apply -f k8s/namespace.yaml
+        kubectl apply -f k8s/configmap.yaml
+        kubectl apply -f k8s/secret.yaml
+        kubectl apply -f k8s/pvc.yaml
+        kubectl apply -f k8s/deployment.yaml
+        kubectl apply -f k8s/service.yaml
+        kubectl apply -f k8s/ingress.yaml
+        kubectl apply -f k8s/alertmanager-configmap.yaml
+        kubectl apply -f k8s/alertmanager-deployment.yaml
+        kubectl apply -f k8s/alertmanager-service.yaml
+    
+    - name: Wait for Deployment
+      run: |
+        kubectl rollout status deployment/signer -n signer --timeout=5m
+    
+    - name: Verify Deployment
+      run: |
+        kubectl get pods -n signer
+        kubectl get services -n signer
+
