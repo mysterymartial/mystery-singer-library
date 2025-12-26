@@ -24,11 +24,31 @@ func NewHandlers(kernel *core.Kernel) *Handlers {
 	}
 }
 
-// Health handles health check
+// Health handles health check (liveness probe)
 func (h *Handlers) Health(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{
+	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"status": "healthy",
 		"time":   time.Now().Format(time.RFC3339),
+	})
+}
+
+// Readiness handles readiness check (readiness probe)
+// Checks if the kernel is started and ready to handle requests
+func (h *Handlers) Readiness(w http.ResponseWriter, r *http.Request) {
+	// Check if kernel is available and plugins are initialized
+	plugins := h.kernel.ListPlugins()
+	if len(plugins) == 0 {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{
+			"status": "not_ready",
+			"reason": "no_plugins_initialized",
+		})
+		return
+	}
+	
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"status":  "ready",
+		"plugins": len(plugins),
+		"time":    time.Now().Format(time.RFC3339),
 	})
 }
 
@@ -41,19 +61,25 @@ func (h *Handlers) Metrics(w http.ResponseWriter, r *http.Request) {
 // HandleJSONRPC handles JSON-RPC requests
 func (h *Handlers) HandleJSONRPC(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed", getRequestID(r))
+		writeMethodNotAllowed(w, r)
 		return
 	}
 
 	var req core.JSONRPCRequest
 	if err := decodeJSONStrict(r, &req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid_request", fmt.Sprintf("invalid request: %v", err), getRequestID(r))
+		writeBadRequest(w, r, "invalid request format")
 		return
 	}
 
 	resp, err := h.kernel.HandleJSONRPC(&req)
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, "internal_error", fmt.Sprintf("internal error: %v", err), getRequestID(r))
+		// Don't expose internal error details in production
+		core.Error("JSON-RPC handler error", map[string]interface{}{
+			"error":      err.Error(),
+			"request_id": getRequestID(r),
+			"method":     req.Method,
+		})
+		writeInternalError(w, r)
 		return
 	}
 
@@ -63,7 +89,7 @@ func (h *Handlers) HandleJSONRPC(w http.ResponseWriter, r *http.Request) {
 // SignSuiTransaction handles Sui transaction signing
 func (h *Handlers) SignSuiTransaction(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed", getRequestID(r))
+		writeMethodNotAllowed(w, r)
 		return
 	}
 

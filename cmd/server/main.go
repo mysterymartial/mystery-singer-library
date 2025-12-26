@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/mystery-singer/sui-walrus-seal-0g-signer/api"
+	"github.com/mystery-singer/sui-walrus-seal-0g-signer/core"
 )
 
 func main() {
@@ -22,12 +23,38 @@ func main() {
 		}
 	}
 
-	server, err := api.NewServer(*port, *keystorePath, *keystorePassword, *encryptKeys)
+	// Load and validate configuration
+	cfg, err := api.LoadConfig(*port, *keystorePath, *keystorePassword, *encryptKeys)
 	if err != nil {
+		log.Fatalf("Configuration error: %v", err)
+	}
+
+	// Initialize logger with configuration
+	core.SetLogLevel(cfg.LogLevel)
+	core.SetStructuredLogging(cfg.StructuredLogging)
+
+	core.Info("Starting server", map[string]interface{}{
+		"port":             cfg.Port,
+		"log_level":        cfg.LogLevel,
+		"structured_logging": cfg.StructuredLogging,
+		"cors_origin":      cfg.CORSOrigin,
+		"api_key_set":      cfg.APIKey != "",
+		"rate_limit_rps":   cfg.RateLimitRPS,
+		"max_body_bytes":   cfg.MaxBodyBytes,
+	})
+
+	server, err := api.NewServer(cfg.Port, cfg.KeystorePath, cfg.KeystorePassword, cfg.EncryptKeys)
+	if err != nil {
+		core.Error("Failed to create server", map[string]interface{}{
+			"error": err.Error(),
+		})
 		log.Fatalf("Failed to create server: %v", err)
 	}
 
 	if err := server.Start(); err != nil {
+		core.Error("Server error", map[string]interface{}{
+			"error": err.Error(),
+		})
 		log.Fatalf("Server error: %v", err)
 	}
 }

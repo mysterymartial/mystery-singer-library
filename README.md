@@ -2324,10 +2324,27 @@ OG_STORAGE_TESTNET_RPC_URL=https://storage.testnet.0g.ai
 XDC_TESTNET_RPC_URL=https://rpc.apothem.network
 
 # Security
-JWT_SECRET=your-jwt-secret-key
+API_KEY=your-api-key-here
+# Leave empty to disable API key authentication
+# Supports X-API-Key header or Authorization: Bearer <key>
+
+CORS_ORIGIN=*
+# Set to specific origin(s) in production, e.g., https://example.com
+# Use * for development (allows all origins)
+
 RATE_LIMIT_RPS=100
-ENABLE_AUDIT_LOG=true
-AUDIT_LOG_PATH=/var/log/signer/audit.log
+# Requests per second per IP (0 to disable)
+RATE_LIMIT_BURST=10
+# Burst size for rate limiting
+
+FORCE_HSTS=false
+# Set to true to force HSTS header even on HTTP (for reverse proxy setups)
+
+CSP_HEADER=
+# Custom Content-Security-Policy header (leave empty for default)
+
+MAX_BODY_BYTES=1048576
+# Maximum request body size in bytes (default: 1MB)
 
 # Keystore
 KEYSTORE_PATH=/var/lib/signer/keystore
@@ -3883,7 +3900,8 @@ http://localhost:3000
 #### General Endpoints
 
 - `POST /api/v1/jrpc` - JSON-RPC 2.0 endpoint
-- `GET /health` - Health check
+- `GET /health` - Health check (liveness probe)
+- `GET /ready` - Readiness check (readiness probe - checks if plugins are initialized)
 - `GET /metrics` - Prometheus metrics
 
 ### JSON-RPC Methods

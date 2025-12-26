@@ -55,7 +55,10 @@ func NewServer(port int, keystorePath, keystorePassword string, encryptKeys bool
 	setupRoutes(mux, handlers)
 
 	// Wrap mux with hardened middleware (keeps existing route structure unchanged).
+	// Order matters: Recovery should be outermost, then security headers, then auth, etc.
 	h := Chain(
+		RecoveryMiddleware,
+		SecurityHeadersMiddleware,
 		RequestIDMiddleware,
 		CORSMiddleware,
 		RateLimitMiddleware,
@@ -66,17 +69,21 @@ func NewServer(port int, keystorePath, keystorePassword string, encryptKeys bool
 		LoggingMiddleware,
 	)(mux)
 
+	// Production-ready server configuration
 	server := &Server{
 		kernel:   kernel,
 		port:     port,
 		handlers: handlers,
 		http: &http.Server{
-			Addr:         fmt.Sprintf(":%d", port),
-			Handler:      h,
-			ReadTimeout:  15 * time.Second,
-			WriteTimeout: 30 * time.Second,
-			IdleTimeout:  60 * time.Second,
+			Addr:              fmt.Sprintf(":%d", port),
+			Handler:           h,
+			ReadTimeout:       15 * time.Second,
+			WriteTimeout:      30 * time.Second,
+			IdleTimeout:       60 * time.Second,
 			ReadHeaderTimeout: 10 * time.Second,
+			MaxHeaderBytes:    1 << 20, // 1MB max header size
+			// ErrorLog is set to nil to use default logger
+			// SetConnState can be added for connection tracking if needed
 		},
 	}
 
@@ -161,8 +168,10 @@ func registerPlugins(kernel *core.Kernel) error {
 
 // setupRoutes sets up HTTP routes
 func setupRoutes(mux *http.ServeMux, handlers *Handlers) {
-	// Health check
+	// Health check (liveness)
 	mux.HandleFunc("/health", handlers.Health)
+	// Readiness check
+	mux.HandleFunc("/ready", handlers.Readiness)
 
 	// Metrics
 	mux.HandleFunc("/metrics", handlers.Metrics)

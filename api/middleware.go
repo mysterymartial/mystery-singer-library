@@ -2,16 +2,21 @@ package api
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mystery-singer/sui-walrus-seal-0g-signer/core"
 )
 
 // Middleware type
@@ -27,7 +32,30 @@ func Chain(middlewares ...Middleware) Middleware {
 	}
 }
 
-// LoggingMiddleware logs HTTP requests
+// RecoveryMiddleware recovers from panics and returns a 500 error
+func RecoveryMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if err := recover(); err != nil {
+				// Log the panic with stack trace
+				core.Error("Panic recovered", map[string]interface{}{
+					"error":   err,
+					"path":    r.URL.Path,
+					"method":  r.Method,
+					"stack":   string(debug.Stack()),
+					"request_id": getRequestID(r),
+				})
+				
+				// Return 500 error without exposing internal details
+				writeAPIError(w, http.StatusInternalServerError, "internal_error", 
+					"an internal error occurred", getRequestID(r))
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// LoggingMiddleware logs HTTP requests with structured logging support
 func LoggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -38,8 +66,18 @@ func LoggingMiddleware(next http.Handler) http.Handler {
 		next.ServeHTTP(rw, r)
 		
 		duration := time.Since(start)
-		// Use traditional log for middleware (can be switched to structured if needed)
-		log.Printf("%s %s %d %v", r.Method, r.URL.Path, rw.statusCode, duration)
+		requestID := getRequestID(r)
+		
+		// Use structured logging if available, fallback to traditional
+		core.Info("HTTP request", map[string]interface{}{
+			"method":      r.Method,
+			"path":        r.URL.Path,
+			"status":      rw.statusCode,
+			"duration_ms": duration.Milliseconds(),
+			"remote_ip":   clientIP(r),
+			"request_id":  requestID,
+			"user_agent":  r.UserAgent(),
+		})
 	})
 }
 
@@ -96,13 +134,25 @@ func TimeoutMiddleware(d time.Duration) Middleware {
 	}
 }
 
+// constantTimeCompare performs a constant-time comparison of two strings
+// to prevent timing attacks on API key validation
+func constantTimeCompare(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	return hmac.Equal([]byte(a), []byte(b))
+}
+
 // APIKeyAuthMiddleware enforces X-API-Key or Authorization: Bearer.
 // If API_KEY env var is empty, auth is disabled (backwards compatible).
+// Uses constant-time comparison to prevent timing attacks.
 func APIKeyAuthMiddleware(next http.Handler) http.Handler {
 	required := strings.TrimSpace(os.Getenv("API_KEY"))
 	if required == "" {
 		return next
 	}
+	// Hash the required key once for constant-time comparison
+	requiredHash := sha256.Sum256([]byte(required))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := strings.TrimSpace(r.Header.Get("X-API-Key"))
 		if key == "" {
@@ -111,7 +161,13 @@ func APIKeyAuthMiddleware(next http.Handler) http.Handler {
 				key = strings.TrimSpace(auth[7:])
 			}
 		}
-		if key == "" || key != required {
+		if key == "" {
+			writeAPIError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid API key", getRequestID(r))
+			return
+		}
+		// Constant-time comparison using HMAC
+		keyHash := sha256.Sum256([]byte(key))
+		if !hmac.Equal(requiredHash[:], keyHash[:]) {
 			writeAPIError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid API key", getRequestID(r))
 			return
 		}
@@ -204,17 +260,51 @@ func (l *ipRateLimiter) allow(key string) bool {
 	return true
 }
 
-// CORSMiddleware adds CORS headers
+// CORSMiddleware adds CORS headers with configurable origin
 func CORSMiddleware(next http.Handler) http.Handler {
+	allowedOrigin := strings.TrimSpace(os.Getenv("CORS_ORIGIN"))
+	if allowedOrigin == "" {
+		allowedOrigin = "*" // Default to allow all (backwards compatible)
+	}
+	
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-Request-Id")
+		w.Header().Set("Access-Control-Max-Age", "86400") // 24 hours
 		
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
+		
+		next.ServeHTTP(w, r)
+	})
+}
+
+// SecurityHeadersMiddleware adds security headers
+func SecurityHeadersMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Prevent clickjacking
+		w.Header().Set("X-Frame-Options", "DENY")
+		// Prevent MIME type sniffing
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		// XSS protection
+		w.Header().Set("X-XSS-Protection", "1; mode=block")
+		// Referrer policy
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		
+		// HSTS (only if HTTPS is detected or explicitly enabled)
+		if r.TLS != nil || os.Getenv("FORCE_HSTS") == "true" {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		
+		// Content Security Policy (can be customized via env var)
+		csp := os.Getenv("CSP_HEADER")
+		if csp == "" {
+			csp = "default-src 'self'; script-src 'none'; object-src 'none';"
+		}
+		w.Header().Set("Content-Security-Policy", csp)
 		
 		next.ServeHTTP(w, r)
 	})
